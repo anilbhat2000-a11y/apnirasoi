@@ -1,0 +1,1103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core authentication & RBAC primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email == 'anil.bhat2000@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return hasUserProfile()
+        ? get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.role
+        : 'CUSTOMER';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (isSignedIn() && currentUserRole() == 'ADMIN');
+    }
+
+    function isKitchenPartner() {
+      return isAdmin() || (isSignedIn() && currentUserRole() == 'CHEF_KDS');
+    }
+
+    function isDeliveryRider() {
+      return isAdmin() || (isSignedIn() && currentUserRole() == 'DELIVERY');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Enum guards
+    function isValidPortalRole(role) {
+      return role in ['CUSTOMER', 'CHEF_KDS', 'DELIVERY', 'ADMIN'];
+    }
+
+    function isValidPayoutStatus(status) {
+      return status in ['PENDING_REVIEW', 'PROCESSING', 'SETTLED'];
+    }
+
+    function isValidVerification(status) {
+      return status in ['PENDING', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidDietary(tag) {
+      return tag in ['PURE_VEG', 'NON_VEG', 'VEGAN', 'JAIN', 'GLUTEN_FREE', 'LOW_OIL', 'DIABETIC_FRIENDLY'];
+    }
+
+    function isValidCityTier(tier) {
+      return tier in ['METRO', 'TIER_2', 'TIER_3'];
+    }
+
+    function isValidPackaging(pkg) {
+      return pkg in ['REUSABLE_TIFFIN', 'COMPOSTABLE_BAGASSE', 'STANDARD'];
+    }
+
+    function isValidGrievanceCategory(cat) {
+      return cat in ['MISSING_ITEM', 'VEG_NONVEG_MIXUP', 'PORTION_PRICE_MISMATCH', 'DELIVERY_DELAY', 'DEFECTIVE_FOOD', 'REFUND_ISSUE'];
+    }
+
+    function isValidGrievanceStatus(status) {
+      return status in ['OPEN_HUMAN_DESK', 'HUMAN_ASSIGNED', 'REFUNDED_RESOLVED'];
+    }
+
+    function isValidSpice(level) {
+      return level in ['MILD', 'MEDIUM', 'SPICY', 'EXTRA_HOT'];
+    }
+
+    function isValidMealSlot(slot) {
+      return slot in ['ALL_DAY', 'BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER'];
+    }
+
+    function isValidChannel(channel) {
+      return channel in ['DIRECT_APP', 'UBER_EATS', 'DOORDASH', 'GRUBHUB'];
+    }
+
+    function isValidStation(station) {
+      return station in ['GRILL', 'WOK', 'FRY', 'COLD', 'EXPO'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+    }
+
+    function isValidPriority(priority) {
+      return priority in ['STANDARD', 'RUSH'];
+    }
+
+    function isValidPaymentMethod(method) {
+      return method in ['UPI', 'CARD', 'WALLET', 'COD'];
+    }
+
+    function isValidInventoryCategory(cat) {
+      return cat in ['PROTEIN', 'PRODUCE', 'DRY_GOODS', 'SAUCES', 'PACKAGING'];
+    }
+
+    function isValidRegionalStyle(style) {
+      return style in ['GHAR_KA_KHAANA', 'PONDICHERRY', 'MAACH_BHAAT', 'STRICTLY_JAIN', 'NO_OIL', 'POST_PREGNANCY', 'FESTIVE'];
+    }
+
+    function isValidPricingModel(model) {
+      return model in ['FLAT_SUBSCRIPTION_999', 'LOW_FLEX_5_PCT'];
+    }
+
+    function isValidFleetProvider(fleet) {
+      return fleet in ['APNIRASOI_OWN', 'DUNZO', 'PORTER', 'SHADOWFAX'];
+    }
+
+    function isValidSubscriptionCadence(cadence) {
+      return cadence in ['WEEKLY', 'MONTHLY'];
+    }
+
+    function isValidAddressLabel(label) {
+      return label in ['HOME', 'WORK', 'FAMILY', 'OTHER'];
+    }
+
+    // Validation Blueprint: UserAccountProfile
+    function isValidUserProfile(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'partnerVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'phoneNumber', 'displayName', 'role', 'partnerVerified',
+          'profileCompleted', 'firstOrderPromoUsed', 'deviceFingerprintHash', 'deviceTrustLabel',
+          'bankAccountMask', 'ifscCode', 'upiId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == targetUid &&
+        data.email is string && data.email.size() <= 120 &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+        data.displayName is string && data.displayName.size() <= 80 &&
+        data.role is string && isValidPortalRole(data.role) &&
+        data.partnerVerified is bool &&
+        (!('profileCompleted' in data) || data.profileCompleted is bool) &&
+        (!('firstOrderPromoUsed' in data) || data.firstOrderPromoUsed is bool) &&
+        (!('deviceFingerprintHash' in data) || (data.deviceFingerprintHash is string && data.deviceFingerprintHash.size() <= 64)) &&
+        (!('deviceTrustLabel' in data) || (data.deviceTrustLabel is string && data.deviceTrustLabel.size() <= 80)) &&
+        (!('bankAccountMask' in data) || (data.bankAccountMask is string && data.bankAccountMask.size() <= 32)) &&
+        (!('ifscCode' in data) || (data.ifscCode is string && data.ifscCode.size() <= 16)) &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 64)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: KitchenPartner
+    function isValidKitchenCore(data, expectedOwnerUid) {
+      return data.userId is string && data.userId == expectedOwnerUid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.chefName is string && data.chefName.size() >= 1 && data.chefName.size() <= 60 &&
+        data.cuisine is string && data.cuisine.size() >= 1 && data.cuisine.size() <= 60 &&
+        data.story is string && data.story.size() <= 400 &&
+        data.firstParty is bool &&
+        data.verificationStatus is string && isValidVerification(data.verificationStatus) &&
+        data.fssaiLicense is string && data.fssaiLicense.size() >= 1 && data.fssaiLicense.size() <= 40 &&
+        data.hygieneScore is int && data.hygieneScore >= 0 && data.hygieneScore <= 100 &&
+        data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 50 &&
+        data.prepTimeMinutes is int && data.prepTimeMinutes >= 5 && data.prepTimeMinutes <= 120 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.onlineOpen is bool &&
+        data.featured is bool &&
+        data.autoAcceptEnabled is bool &&
+        data.autoDispatchEnabled is bool;
+    }
+
+    function isValidKitchenExtras(data) {
+      return data.get('city', 'Pune') is string && data.get('city', 'Pune').size() <= 40 &&
+        isValidCityTier(data.get('cityTier', 'METRO')) &&
+        data.get('counterPriceParity', true) is bool &&
+        data.get('reusableTiffinSupported', true) is bool &&
+        data.get('instagramHandle', '') is string && data.get('instagramHandle', '').size() <= 48 &&
+        data.get('preOrderCutoff', '') is string && data.get('preOrderCutoff', '').size() <= 80 &&
+        isValidPricingModel(data.get('pricingModel', 'LOW_FLEX_5_PCT')) &&
+        data.get('kitchenCamCaption', '') is string && data.get('kitchenCamCaption', '').size() <= 140 &&
+        data.get('gstNumber', '') is string && data.get('gstNumber', '').size() <= 24 &&
+        data.get('organisationName', '') is string && data.get('organisationName', '').size() <= 100 &&
+        data.get('contactPhone', '') is string && data.get('contactPhone', '').size() <= 24 &&
+        data.get('contactEmail', '') is string && data.get('contactEmail', '').size() <= 100 &&
+        data.get('address', '') is string && data.get('address', '').size() <= 240 &&
+        data.get('reviewCount', 0) is int && data.get('reviewCount', 0) >= 0 && data.get('reviewCount', 0) <= 1000000 &&
+        data.get('sponsoredBidCents', 0) is int && data.get('sponsoredBidCents', 0) >= 0 && data.get('sponsoredBidCents', 0) <= 500000 &&
+        data.get('sponsoredActive', false) is bool;
+    }
+
+    function isValidKitchen(data, expectedOwnerUid) {
+      return data.keys().hasAll([
+          'userId', 'name', 'chefName', 'cuisine', 'story', 'firstParty',
+          'verificationStatus', 'fssaiLicense', 'hygieneScore', 'commissionPercent',
+          'prepTimeMinutes', 'rating', 'onlineOpen', 'featured',
+          'autoAcceptEnabled', 'autoDispatchEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'name', 'chefName', 'cuisine', 'story', 'firstParty',
+          'verificationStatus', 'fssaiLicense', 'hygieneScore', 'commissionPercent',
+          'prepTimeMinutes', 'rating', 'onlineOpen', 'featured',
+          'autoAcceptEnabled', 'autoDispatchEnabled',
+          'city', 'cityTier', 'counterPriceParity', 'reusableTiffinSupported',
+          'instagramHandle', 'preOrderCutoff', 'pricingModel', 'kitchenCamCaption',
+          'gstNumber', 'organisationName', 'contactPhone', 'contactEmail', 'address',
+          'reviewCount', 'sponsoredBidCents', 'sponsoredActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidKitchenCore(data, expectedOwnerUid) &&
+        isValidKitchenExtras(data) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: DailyMenuItem
+    function isValidMenuItem(data, expectedOwnerUid) {
+      return data.keys().hasAll([
+          'userId', 'kitchenId', 'kitchenName', 'name', 'description', 'category',
+          'dietaryTag', 'spiceLevel', 'mealSlot', 'portionSize', 'allergens',
+          'priceCents', 'discountPercent', 'inStock', 'todaysSpecial',
+          'stockQty', 'parLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'kitchenId', 'kitchenName', 'name', 'description', 'category',
+          'dietaryTag', 'spiceLevel', 'mealSlot', 'portionSize', 'allergens',
+          'priceCents', 'discountPercent', 'inStock', 'todaysSpecial',
+          'stockQty', 'parLevel',
+          'caloriesKcal', 'proteinGrams', 'oilLevel', 'glycemicNote',
+          'counterPriceCents', 'cogsCents', 'verifiedWeightGrams',
+          'regionalStyle', 'allTimeFavorite', 'photoData', 'photoPreset',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedOwnerUid &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 128 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 240 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.dietaryTag is string && isValidDietary(data.dietaryTag) &&
+        data.spiceLevel is string && isValidSpice(data.spiceLevel) &&
+        data.mealSlot is string && isValidMealSlot(data.mealSlot) &&
+        data.portionSize is string && data.portionSize.size() >= 1 && data.portionSize.size() <= 40 &&
+        data.allergens is string && data.allergens.size() <= 120 &&
+        data.priceCents is int && data.priceCents >= 100 && data.priceCents <= 1000000 &&
+        data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 80 &&
+        data.inStock is bool &&
+        data.todaysSpecial is bool &&
+        data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 10000 &&
+        data.parLevel is int && data.parLevel >= 1 && data.parLevel <= 10000 &&
+        (!('caloriesKcal' in data) || (data.caloriesKcal is int && data.caloriesKcal >= 0 && data.caloriesKcal <= 5000)) &&
+        (!('proteinGrams' in data) || (data.proteinGrams is int && data.proteinGrams >= 0 && data.proteinGrams <= 300)) &&
+        (!('oilLevel' in data) || (data.oilLevel is string && data.oilLevel.size() <= 32)) &&
+        (!('glycemicNote' in data) || (data.glycemicNote is string && data.glycemicNote.size() <= 40)) &&
+        (!('counterPriceCents' in data) || (data.counterPriceCents is int && data.counterPriceCents >= 0 && data.counterPriceCents <= 1000000)) &&
+        (!('cogsCents' in data) || (data.cogsCents is int && data.cogsCents >= 0 && data.cogsCents <= 1000000)) &&
+        (!('verifiedWeightGrams' in data) || (data.verifiedWeightGrams is int && data.verifiedWeightGrams >= 0 && data.verifiedWeightGrams <= 5000)) &&
+        (!('regionalStyle' in data) || (data.regionalStyle is string && isValidRegionalStyle(data.regionalStyle))) &&
+        (!('allTimeFavorite' in data) || data.allTimeFavorite is bool) &&
+        (!('photoData' in data) || (data.photoData is string && data.photoData.size() <= 260000)) &&
+        (!('photoPreset' in data) || (data.photoPreset is string && data.photoPreset.size() <= 40)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: KitchenOrder (optimized well below Firestore's 1000-expression eval budget)
+    function isValidOrderGeo(data) {
+      return data.get('kitchenLat', 0) is number && data.get('kitchenLat', 0) >= -90 && data.get('kitchenLat', 0) <= 90 &&
+        data.get('kitchenLng', 0) is number && data.get('kitchenLng', 0) >= -180 && data.get('kitchenLng', 0) <= 180 &&
+        data.get('customerLat', 0) is number && data.get('customerLat', 0) >= -90 && data.get('customerLat', 0) <= 90 &&
+        data.get('customerLng', 0) is number && data.get('customerLng', 0) >= -180 && data.get('customerLng', 0) <= 180 &&
+        data.get('courierLat', 0) is number && data.get('courierLat', 0) >= -90 && data.get('courierLat', 0) <= 90 &&
+        data.get('courierLng', 0) is number && data.get('courierLng', 0) >= -180 && data.get('courierLng', 0) <= 180 &&
+        data.get('courierHeading', 0) is number && data.get('courierHeading', 0) >= 0 && data.get('courierHeading', 0) <= 360 &&
+        data.get('routeProgress', 0) is number && data.get('routeProgress', 0) >= 0 && data.get('routeProgress', 0) <= 1 &&
+        data.get('liveTrackingActive', false) is bool;
+    }
+
+    function isValidOrder(data, expectedCustomerUid) {
+      return data.keys().hasAll([
+          'userId', 'orderNumber', 'kitchenId', 'kitchenName', 'channel',
+          'customerName', 'deliveryAddress', 'station', 'status', 'priority',
+          'paymentMethod', 'subtotalCents', 'totalCents', 'itemsSummary', 'itemCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'partnerUserId', 'riderUserId',
+          'orderNumber', 'kitchenId', 'kitchenName', 'channel',
+          'customerName', 'deliveryAddress', 'station', 'status', 'priority',
+          'deliverySlot', 'paymentMethod', 'promoCode', 'discountCents',
+          'subtotalCents', 'totalCents', 'commissionCents', 'riderPayoutCents',
+          'itemsSummary', 'itemCount', 'cookingInstructions', 'targetPrepMinutes',
+          'actualPrepMinutes', 'riderName', 'riderDistanceKm', 'deliveryOtp',
+          'foodRating', 'riderRating', 'reviewNote', 'disputeFlagged',
+          'packagingType', 'packagingFeeCents', 'platformFeeCents',
+          'riderTipCents', 'weatherBonusCents', 'cogsCents', 'cityTier',
+          'fleetProvider', 'groupedKitchenCount', 'landmark', 'pincode',
+          'courierVehicle', 'courierPhone',
+          'kitchenLat', 'kitchenLng', 'customerLat', 'customerLng',
+          'courierLat', 'courierLng', 'courierHeading', 'routeProgress', 'liveTrackingActive',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == expectedCustomerUid &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 24 &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 128 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        isValidChannel(data.channel) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 60 &&
+        data.deliveryAddress is string && data.deliveryAddress.size() >= 1 && data.deliveryAddress.size() <= 160 &&
+        isValidStation(data.station) &&
+        isValidOrderStatus(data.status) &&
+        isValidPriority(data.priority) &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 300 &&
+        data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 100 &&
+        data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
+        data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 10000000 &&
+        data.get('foodRating', 0) is int && data.get('foodRating', 0) >= 0 && data.get('foodRating', 0) <= 5 &&
+        data.get('riderRating', 0) is int && data.get('riderRating', 0) >= 0 && data.get('riderRating', 0) <= 5 &&
+        data.get('courierVehicle', '') is string && data.get('courierVehicle', '').size() <= 48 &&
+        data.get('landmark', '') is string && data.get('landmark', '').size() <= 80 &&
+        data.get('pincode', '') is string && data.get('pincode', '').size() <= 10 &&
+        isValidOrderGeo(data) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: PayoutSettlement
+    function isValidSettlementAmounts(data) {
+      return data.periodStartMillis is int && data.periodStartMillis >= 0 &&
+        data.periodEndMillis is int && data.periodEndMillis >= data.periodStartMillis &&
+        data.orderCount is int && data.orderCount >= 0 && data.orderCount <= 100000 &&
+        data.grossSalesCents is int && data.grossSalesCents >= 0 && data.grossSalesCents <= 1000000000 &&
+        data.platformFeeCents is int && data.platformFeeCents >= 0 && data.platformFeeCents <= 500000000 &&
+        data.gstOnFeeCents is int && data.gstOnFeeCents >= 0 && data.gstOnFeeCents <= 100000000 &&
+        data.tdsCents is int && data.tdsCents >= 0 && data.tdsCents <= 100000000 &&
+        data.netPayoutCents is int && data.netPayoutCents >= 0 && data.netPayoutCents <= 1000000000;
+    }
+
+    function isValidSettlement(data) {
+      return data.keys().hasAll([
+          'partnerUserId', 'kitchenId', 'kitchenName', 'weekLabel',
+          'periodStartMillis', 'periodEndMillis', 'orderCount', 'grossSalesCents',
+          'platformFeeCents', 'gstOnFeeCents', 'tdsCents', 'netPayoutCents',
+          'payoutStatus', 'utrNumber', 'invoiceNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'partnerUserId', 'kitchenId', 'kitchenName', 'organisationName', 'gstNumber',
+          'weekLabel', 'periodStartMillis', 'periodEndMillis', 'orderCount', 'grossSalesCents',
+          'platformFeeCents', 'gstOnFeeCents', 'tdsCents', 'netPayoutCents',
+          'payoutStatus', 'utrNumber', 'bankAccountMask', 'ifscCode', 'upiId',
+          'invoiceNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        data.partnerUserId is string && data.partnerUserId.size() >= 1 && data.partnerUserId.size() <= 128 &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 128 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        (!('organisationName' in data) || (data.organisationName is string && data.organisationName.size() <= 100)) &&
+        (!('gstNumber' in data) || (data.gstNumber is string && data.gstNumber.size() <= 24)) &&
+        data.weekLabel is string && data.weekLabel.size() >= 1 && data.weekLabel.size() <= 60 &&
+        isValidSettlementAmounts(data) &&
+        data.payoutStatus is string && isValidPayoutStatus(data.payoutStatus) &&
+        data.utrNumber is string && data.utrNumber.size() <= 48 &&
+        (!('bankAccountMask' in data) || (data.bankAccountMask is string && data.bankAccountMask.size() <= 32)) &&
+        (!('ifscCode' in data) || (data.ifscCode is string && data.ifscCode.size() <= 16)) &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 64)) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: GrievanceTicket
+    function isValidGrievance(data, expectedUid) {
+      return data.keys().hasAll([
+          'userId', 'orderId', 'orderNumber', 'kitchenName', 'category',
+          'description', 'status', 'assignedSpecialist', 'refundCents',
+          'instantRefundEligible', 'slaMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'orderId', 'orderNumber', 'kitchenName', 'category',
+          'description', 'status', 'assignedSpecialist', 'refundCents',
+          'instantRefundEligible', 'slaMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedUid &&
+        data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128 &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 24 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        data.category is string && isValidGrievanceCategory(data.category) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+        data.status is string && isValidGrievanceStatus(data.status) &&
+        data.assignedSpecialist is string && data.assignedSpecialist.size() >= 1 && data.assignedSpecialist.size() <= 80 &&
+        data.refundCents is int && data.refundCents >= 0 && data.refundCents <= 10000000 &&
+        data.instantRefundEligible is bool &&
+        data.slaMinutes is int && data.slaMinutes >= 1 && data.slaMinutes <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: InventoryItem
+    function isValidInventoryItem(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'sku', 'name', 'category', 'unit', 'quantity',
+          'parLevel', 'reorderThreshold', 'unitCostCents', 'supplierName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'sku', 'name', 'category', 'unit', 'quantity',
+          'parLevel', 'reorderThreshold', 'unitCostCents', 'supplierName',
+          'linkedDishNames', 'alertsEnabled',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 32 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category is string && isValidInventoryCategory(data.category) &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 16 &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.parLevel is number && data.parLevel > 0 && data.parLevel <= 100000 &&
+        data.reorderThreshold is number && data.reorderThreshold >= 0 && data.reorderThreshold <= 100000 &&
+        data.unitCostCents is int && data.unitCostCents >= 0 && data.unitCostCents <= 10000000 &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 80 &&
+        (!('linkedDishNames' in data) || (data.linkedDishNames is string && data.linkedDishNames.size() <= 240)) &&
+        (!('alertsEnabled' in data) || data.alertsEnabled is bool) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: PromoCode
+    function isValidPromo(data, expectedOwnerUid) {
+      return data.keys().hasAll([
+          'userId', 'code', 'title', 'discountPercent', 'minOrderCents',
+          'active', 'usageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'code', 'title', 'discountPercent', 'minOrderCents',
+          'active', 'usageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedOwnerUid &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 24 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.discountPercent is int && data.discountPercent >= 1 && data.discountPercent <= 80 &&
+        data.minOrderCents is int && data.minOrderCents >= 0 && data.minOrderCents <= 1000000 &&
+        data.active is bool &&
+        data.usageCount is int && data.usageCount >= 0 && data.usageCount <= 1000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: MealSubscriptionPlan
+    function isValidSubscription(data, expectedOwnerUid) {
+      return data.keys().hasAll([
+          'userId', 'kitchenId', 'kitchenName', 'title', 'cadence',
+          'mealType', 'priceCents', 'activeSubscribers', 'subscribedByMe',
+          'deliveryWindow', 'dietaryTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'kitchenId', 'kitchenName', 'title', 'cadence',
+          'mealType', 'priceCents', 'activeSubscribers', 'subscribedByMe',
+          'deliveryWindow', 'dietaryTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedOwnerUid &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 128 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.cadence is string && isValidSubscriptionCadence(data.cadence) &&
+        data.mealType is string && data.mealType.size() >= 1 && data.mealType.size() <= 60 &&
+        data.priceCents is int && data.priceCents >= 1000 && data.priceCents <= 5000000 &&
+        data.activeSubscribers is int && data.activeSubscribers >= 0 && data.activeSubscribers <= 100000 &&
+        data.subscribedByMe is bool &&
+        data.deliveryWindow is string && data.deliveryWindow.size() >= 1 && data.deliveryWindow.size() <= 60 &&
+        data.dietaryTag is string && isValidDietary(data.dietaryTag) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: CustomerDeliveryAddress
+    function isValidDeliveryAddress(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'labelType', 'customLabel', 'recipientName', 'contactPhone',
+          'houseFlatFloor', 'streetArea', 'landmark', 'city', 'state',
+          'pincode', 'deliveryInstructions', 'defaultSelected', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'labelType', 'customLabel', 'recipientName', 'contactPhone',
+          'houseFlatFloor', 'streetArea', 'landmark', 'city', 'state',
+          'pincode', 'deliveryInstructions', 'defaultSelected', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId &&
+        isValidAddressLabel(data.labelType) &&
+        data.customLabel is string && data.customLabel.size() <= 40 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 80 &&
+        data.contactPhone is string && data.contactPhone.size() <= 24 &&
+        data.houseFlatFloor is string && data.houseFlatFloor.size() >= 1 && data.houseFlatFloor.size() <= 120 &&
+        data.streetArea is string && data.streetArea.size() >= 1 && data.streetArea.size() <= 140 &&
+        data.landmark is string && data.landmark.size() >= 1 && data.landmark.size() <= 100 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.state is string && data.state.size() <= 60 &&
+        data.pincode is string && data.pincode.matches('^[0-9]{6}$') &&
+        data.deliveryInstructions is string && data.deliveryInstructions.size() <= 160 &&
+        data.defaultSelected is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Validation Blueprint: KitchenReview
+    function isValidKitchenReview(data, expectedAuthorUid) {
+      return data.keys().hasAll([
+          'userId', 'kitchenId', 'kitchenName', 'reviewerName', 'rating',
+          'tasteRating', 'hygieneRating', 'packagingRating', 'comment',
+          'highlightTags', 'dishOrdered', 'verifiedOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'kitchenId', 'kitchenName', 'reviewerName', 'rating',
+          'tasteRating', 'hygieneRating', 'packagingRating', 'comment',
+          'highlightTags', 'dishOrdered', 'verifiedOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedAuthorUid &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 80 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 60 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.tasteRating is int && data.tasteRating >= 1 && data.tasteRating <= 5 &&
+        data.hygieneRating is int && data.hygieneRating >= 1 && data.hygieneRating <= 5 &&
+        data.packagingRating is int && data.packagingRating >= 1 && data.packagingRating <= 5 &&
+        data.comment is string && data.comment.size() <= 400 &&
+        data.highlightTags is string && data.highlightTags.size() <= 160 &&
+        data.dishOrdered is string && data.dishOrdered.size() <= 100 &&
+        data.verifiedOrder is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // =========================================================================
+    // 0. USER ROLE PROFILES (RBAC SOURCE OF TRUTH — ANTI-ESCALATION)
+    // =========================================================================
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role in ['CUSTOMER', 'CHEF_KDS', 'DELIVERY'] && incoming().partnerVerified == false)
+        );
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role in ['CUSTOMER', 'CHEF_KDS', 'DELIVERY'] &&
+            incoming().partnerVerified == existing().partnerVerified &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'email', 'phoneNumber', 'role',
+              'profileCompleted', 'firstOrderPromoUsed', 'deviceFingerprintHash', 'deviceTrustLabel',
+              'bankAccountMask', 'ifscCode', 'upiId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // 1. SHARED MARKETPLACE: KITCHENS (Pune Approved Catalog + Owner Drafts)
+    // =========================================================================
+    match /marketplace_kitchens/{kitchenId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.verificationStatus == 'APPROVED' ||
+        resource.data.userId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(kitchenId) &&
+        (
+          (isAdmin() && isValidId(incoming().userId) && isValidKitchen(incoming(), incoming().userId)) ||
+          (
+            incoming().verificationStatus == 'PENDING' &&
+            incoming().firstParty == false &&
+            incoming().featured == false &&
+            isKitchenPartner() &&
+            isValidKitchen(incoming(), request.auth.uid)
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(kitchenId) &&
+        isValidKitchen(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            isKitchenPartner() &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().firstParty == existing().firstParty &&
+            incoming().featured == existing().featured &&
+            incoming().hygieneScore == existing().hygieneScore &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'chefName', 'cuisine', 'story', 'fssaiLicense',
+              'prepTimeMinutes', 'onlineOpen', 'autoAcceptEnabled', 'autoDispatchEnabled',
+              'city', 'cityTier', 'instagramHandle', 'preOrderCutoff', 'pricingModel',
+              'kitchenCamCaption', 'commissionPercent',
+              'gstNumber', 'organisationName', 'contactPhone', 'contactEmail', 'address',
+              'sponsoredBidCents', 'sponsoredActive', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().verificationStatus == 'APPROVED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'reviewCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(kitchenId) && (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    // =========================================================================
+    // 2. SHARED MARKETPLACE: MENU ITEMS
+    // =========================================================================
+    match /marketplace_menu_items/{menuItemId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(menuItemId) &&
+        isKitchenPartner() &&
+        isValidMenuItem(incoming(), request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(menuItemId) &&
+        (isAdmin() || existing().userId == request.auth.uid) &&
+        isValidMenuItem(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() &&
+        isValidId(menuItemId) &&
+        (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MARKETPLACE: CUSTOMER REVIEWS & RATINGS
+    // =========================================================================
+    match /marketplace_reviews/{reviewId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(reviewId) &&
+        isValidKitchenReview(incoming(), request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(reviewId) &&
+        existing().userId == request.auth.uid &&
+        isValidKitchenReview(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().kitchenId == existing().kitchenId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'reviewerName', 'rating', 'tasteRating', 'hygieneRating', 'packagingRating',
+          'comment', 'highlightTags', 'dishOrdered', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() &&
+        isValidId(reviewId) &&
+        (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    // =========================================================================
+    // 4. SHARED MARKETPLACE: ORDERS (Customer + Partner + Rider + Admin)
+    // =========================================================================
+    match /marketplace_orders/{orderId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        isDeliveryRider() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.partnerUserId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming(), request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp &&
+        incoming().updatedAt <= request.time &&
+        (
+          (
+            (isAdmin() || isDeliveryRider() || existing().partnerUserId == request.auth.uid) &&
+            existing().status != 'DELIVERED' && existing().status != 'CANCELLED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'actualPrepMinutes', 'riderName', 'riderUserId', 'riderDistanceKm',
+              'courierVehicle', 'courierPhone',
+              'kitchenLat', 'kitchenLng', 'customerLat', 'customerLng',
+              'courierLat', 'courierLng', 'courierHeading', 'routeProgress', 'liveTrackingActive',
+              'station', 'priority', 'disputeFlagged', 'weatherBonusCents', 'fleetProvider', 'updatedAt'
+            ]) &&
+            isValidOrderStatus(incoming().status) &&
+            incoming().actualPrepMinutes is int && incoming().actualPrepMinutes >= 0 && incoming().actualPrepMinutes <= 360 &&
+            incoming().riderName is string && incoming().riderName.size() <= 60 &&
+            incoming().riderDistanceKm is number && incoming().riderDistanceKm >= 0 && incoming().riderDistanceKm <= 100 &&
+            isValidStation(incoming().station) &&
+            isValidPriority(incoming().priority) &&
+            incoming().disputeFlagged is bool &&
+            isValidOrderGeo(incoming())
+          ) ||
+          (
+            (existing().userId == request.auth.uid || isAdmin()) &&
+            existing().status == 'DELIVERED' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'foodRating', 'riderRating', 'reviewNote', 'disputeFlagged', 'updatedAt'
+            ]) &&
+            incoming().foodRating is int && incoming().foodRating >= 0 && incoming().foodRating <= 5 &&
+            incoming().riderRating is int && incoming().riderRating >= 0 && incoming().riderRating <= 5 &&
+            incoming().reviewNote is string && incoming().reviewNote.size() <= 240 &&
+            incoming().disputeFlagged is bool
+          ) ||
+          (
+            (existing().userId == request.auth.uid || isAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['disputeFlagged', 'updatedAt']) &&
+            incoming().disputeFlagged is bool
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // =========================================================================
+    // 5. SHARED MARKETPLACE: SUBSCRIPTIONS, PROMOS & GRIEVANCES
+    // =========================================================================
+    match /marketplace_subscriptions/{subId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(subId) &&
+        isKitchenPartner() &&
+        isValidSubscription(incoming(), request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(subId) &&
+        isValidSubscription(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          existing().userId == request.auth.uid ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'subscribedByMe', 'activeSubscribers', 'deliveryWindow', 'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(subId) && (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    match /marketplace_promos/{promoId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidId(promoId) && isValidPromo(incoming(), request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(promoId) &&
+        isValidPromo(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']) &&
+            incoming().usageCount == existing().usageCount + 1)
+        );
+      allow delete: if isAdmin() && isValidId(promoId);
+    }
+
+    match /marketplace_grievances/{ticketId} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidGrievance(incoming(), request.auth.uid);
+      allow update: if isAdmin() &&
+        isValidId(ticketId) &&
+        isValidGrievance(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'assignedSpecialist', 'refundCents', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // =========================================================================
+    // 6. PARTNER WEEKLY PAYOUTS & GST SETTLEMENT LEDGER
+    // =========================================================================
+    match /payout_settlements/{settlementId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.partnerUserId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(settlementId) &&
+        isValidSettlement(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isKitchenPartner() &&
+            incoming().partnerUserId == request.auth.uid &&
+            incoming().payoutStatus == 'PENDING_REVIEW' &&
+            incoming().utrNumber == ''
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(settlementId) &&
+        isValidSettlement(incoming()) &&
+        incoming().partnerUserId == existing().partnerUserId &&
+        incoming().kitchenId == existing().kitchenId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().partnerUserId == request.auth.uid &&
+            existing().payoutStatus == 'PENDING_REVIEW' &&
+            incoming().payoutStatus == 'PENDING_REVIEW' &&
+            incoming().utrNumber == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'bankAccountMask', 'ifscCode', 'upiId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(settlementId);
+    }
+
+    // =========================================================================
+    // 6B. SHARED MARKETPLACE: CHEF'S TABLE / HOME DINING RESERVATIONS
+    // =========================================================================
+    function isValidReservationStatus(status) {
+      return status in ['REQUESTED', 'CONFIRMED', 'SEATED', 'CANCELLED'];
+    }
+
+    function isValidReservation(data, expectedCustomerUid) {
+      return data.keys().hasAll([
+          'userId', 'partnerUserId', 'kitchenId', 'kitchenName', 'guestName',
+          'guestCount', 'reservationDate', 'timeSlot', 'specialRequest',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'partnerUserId', 'kitchenId', 'kitchenName', 'guestName',
+          'guestCount', 'reservationDate', 'timeSlot', 'specialRequest',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedCustomerUid &&
+        data.partnerUserId is string && data.partnerUserId.size() <= 128 &&
+        data.kitchenId is string && data.kitchenId.size() >= 1 && data.kitchenId.size() <= 128 &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 80 &&
+        data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 60 &&
+        data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 12 &&
+        data.reservationDate is string && data.reservationDate.size() >= 1 && data.reservationDate.size() <= 32 &&
+        data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 48 &&
+        data.specialRequest is string && data.specialRequest.size() <= 160 &&
+        data.status is string && isValidReservationStatus(data.status) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /marketplace_reservations/{reservationId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.partnerUserId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming(), request.auth.uid) &&
+        incoming().status == 'REQUESTED';
+      allow update: if isSignedIn() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming(), existing().userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        (
+          isAdmin() ||
+          existing().partnerUserId == request.auth.uid ||
+          (existing().userId == request.auth.uid && incoming().status == 'CANCELLED')
+        );
+      allow delete: if isAdmin() && isValidId(reservationId);
+    }
+
+    // =========================================================================
+    // 7. PRIVATE USER-OWNED SUBCOLLECTIONS (Addresses & Kitchen Pantry Stock)
+    // =========================================================================
+    match /users/{userId}/inventory/{itemId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(itemId);
+      allow create: if isOwner(userId) && isValidId(itemId) && isValidInventoryItem(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(itemId) &&
+        isValidInventoryItem(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'reorderThreshold', 'linkedDishNames', 'alertsEnabled', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sku', 'name', 'category', 'unit', 'quantity', 'parLevel',
+            'reorderThreshold', 'unitCostCents', 'supplierName',
+            'linkedDishNames', 'alertsEnabled', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId) && isValidId(itemId);
+    }
+
+    match /users/{userId}/addresses/{addressId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(addressId);
+      allow create: if isOwner(userId) && isValidId(addressId) && isValidDeliveryAddress(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidId(addressId) &&
+        isValidDeliveryAddress(request.resource.data, userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['defaultSelected', 'updatedAt']) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'labelType', 'customLabel', 'recipientName', 'contactPhone',
+            'houseFlatFloor', 'streetArea', 'landmark', 'city', 'state',
+            'pincode', 'deliveryInstructions', 'defaultSelected', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId) && isValidId(addressId);
+    }
+
+    // =========================================================================
+    // 8. DELIVERY PARTNER 6-STEP REGISTRATION, KYC & BGV APPLICATIONS
+    // =========================================================================
+    function isValidRiderVehicleType(v) {
+      return v in ['MOTORBIKE_SCOOTER', 'BICYCLE', 'EV_RENTAL'];
+    }
+
+    function isValidKycStatus(s) {
+      return s in ['PENDING', 'SUBMITTED', 'VERIFIED'];
+    }
+
+    function isValidBgvStatus(s) {
+      return s in ['DRAFT', 'BGV_IN_PROGRESS', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidDeliveryPartnerApp(data, expectedUid) {
+      return data.keys().hasAll([
+          'userId', 'preferredLanguage', 'fullName', 'ageYears', 'mobileNumber',
+          'city', 'deliveryZone', 'vehicleType', 'currentStep', 'bgvStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'preferredLanguage', 'fullName', 'ageYears', 'mobileNumber',
+          'mobileOtpVerified', 'deviceEligible', 'city', 'deliveryZone', 'vehicleType',
+          'aadhaarMasked', 'aadhaarStatus', 'panNumber', 'panStatus',
+          'bankAccountMask', 'ifscCode', 'bankProofStatus',
+          'drivingLicenseNumber', 'dlStatus', 'vehicleRcNumber', 'rcStatus',
+          'vehicleInsuranceNumber', 'insuranceStatus', 'selfieStatus',
+          'onboardingFeeRupees', 'feePaymentMode', 'feePaid', 'feeReceiptId',
+          'kitFulfillmentMode', 'kitShippingAddress', 'kitPickupHub', 'tshirtSize', 'kitOrdered',
+          'trainingPickupDone', 'trainingHandoffDone', 'trainingSafetyDone',
+          'currentStep', 'bgvStatus', 'reviewNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == expectedUid &&
+        data.preferredLanguage is string && data.preferredLanguage.size() <= 32 &&
+        data.fullName is string && data.fullName.size() <= 80 &&
+        data.ageYears is int && data.ageYears >= 18 && data.ageYears <= 80 &&
+        data.mobileNumber is string && data.mobileNumber.size() <= 24 &&
+        data.city is string && data.city.size() <= 40 &&
+        data.deliveryZone is string && data.deliveryZone.size() <= 60 &&
+        isValidRiderVehicleType(data.vehicleType) &&
+        isValidKycStatus(data.get('aadhaarStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('panStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('bankProofStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('dlStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('rcStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('insuranceStatus', 'PENDING')) &&
+        isValidKycStatus(data.get('selfieStatus', 'PENDING')) &&
+        data.currentStep is int && data.currentStep >= 1 && data.currentStep <= 6 &&
+        isValidBgvStatus(data.bgvStatus) &&
+        data.get('onboardingFeeRupees', 999) is int && data.get('onboardingFeeRupees', 999) >= 0 && data.get('onboardingFeeRupees', 999) <= 25000 &&
+        data.get('reviewNote', '') is string && data.get('reviewNote', '').size() <= 240 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /delivery_partner_applications/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidDeliveryPartnerApp(incoming(), userId) &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().bgvStatus in ['DRAFT', 'BGV_IN_PROGRESS'])
+        );
+      allow update: if isValidId(userId) &&
+        isValidDeliveryPartnerApp(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            (
+              incoming().bgvStatus in ['DRAFT', 'BGV_IN_PROGRESS'] ||
+              incoming().bgvStatus == existing().bgvStatus
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // 9. RBI-COMPLIANT TOKENIZED CUSTOMER PAYMENT METHODS (PRIVATE USER VAULT)
+    // =========================================================================
+    function isValidSavedPaymentMethod(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'methodType', 'networkToken', 'cardNetwork', 'last4',
+          'upiHandle', 'expiryLabel', 'nickname', 'defaultMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'methodType', 'networkToken', 'cardNetwork', 'last4',
+          'upiHandle', 'expiryLabel', 'nickname', 'defaultMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.methodType in ['UPI', 'TOKENIZED_CARD', 'COD'] &&
+        data.networkToken is string && data.networkToken.size() >= 3 && data.networkToken.size() <= 96 &&
+        data.networkToken.matches('^(tok_rbi_[a-z0-9_]+|upi_[a-z0-9_]+|cod_default)$') &&
+        data.cardNetwork is string && data.cardNetwork.size() <= 24 &&
+        data.last4 is string && (data.last4 == '' || data.last4.matches('^[0-9]{4}$')) &&
+        data.upiHandle is string && data.upiHandle.size() <= 64 &&
+        data.expiryLabel is string && data.expiryLabel.size() <= 10 &&
+        data.nickname is string && data.nickname.size() <= 48 &&
+        data.defaultMethod is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/payment_methods/{methodId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(methodId);
+      allow create: if isOwner(userId) && isValidId(methodId) && isValidSavedPaymentMethod(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(methodId) &&
+        isValidSavedPaymentMethod(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['defaultMethod', 'nickname', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(methodId);
+    }
+
+    // =========================================================================
+    // 10. DEVICE FINGERPRINTING & PROMO-CODE ABUSE PREVENTION LEDGER
+    // =========================================================================
+    function isValidDeviceFingerprint(data, expectedHash) {
+      return data.keys().hasAll([
+          'fingerprintHash', 'firstOwnerUid', 'lastOwnerUid', 'promoClaimed',
+          'linkedAccountCount', 'deviceLabel', 'networkTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fingerprintHash', 'firstOwnerUid', 'lastOwnerUid', 'promoClaimed',
+          'linkedAccountCount', 'deviceLabel', 'networkTag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fingerprintHash is string && data.fingerprintHash == expectedHash &&
+        data.firstOwnerUid is string && data.firstOwnerUid.size() >= 1 && data.firstOwnerUid.size() <= 128 &&
+        data.lastOwnerUid is string && data.lastOwnerUid.size() >= 1 && data.lastOwnerUid.size() <= 128 &&
+        data.promoClaimed is bool &&
+        data.linkedAccountCount is int && data.linkedAccountCount >= 1 && data.linkedAccountCount <= 100 &&
+        data.deviceLabel is string && data.deviceLabel.size() <= 64 &&
+        data.networkTag is string && data.networkTag.size() <= 64 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /device_fingerprints/{fingerprintId} {
+      allow get: if isSignedIn() && isValidId(fingerprintId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(fingerprintId) &&
+        isValidDeviceFingerprint(incoming(), fingerprintId) &&
+        incoming().firstOwnerUid == request.auth.uid &&
+        incoming().lastOwnerUid == request.auth.uid;
+      allow update: if isSignedIn() &&
+        isValidId(fingerprintId) &&
+        isValidDeviceFingerprint(incoming(), fingerprintId) &&
+        incoming().firstOwnerUid == existing().firstOwnerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            incoming().lastOwnerUid == request.auth.uid &&
+            (existing().promoClaimed == false || incoming().promoClaimed == true)
+          )
+        );
+      allow delete: if isAdmin() && isValidId(fingerprintId);
+    }
+  }
+}

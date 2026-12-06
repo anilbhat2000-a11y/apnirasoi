@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">ApniRasoi</string>
+    <string name="my_orders_title">My Orders</string>
+    <string name="my_orders_search_hint">Search #order, kitchen, dish, or pincode...</string>
+    <string name="my_orders_loading_message">Fetching your past orders from Firestore...</string>
+    <string name="my_orders_empty_title">No Orders Yet</string>
+    <string name="my_orders_empty_subtitle">Your past and active home-cooked meals from ApniRasoi kitchens will appear here in real time from Firestore.</string>
+    <string name="my_orders_explore_menu">Explore Fresh Menu</string>
+</resources>

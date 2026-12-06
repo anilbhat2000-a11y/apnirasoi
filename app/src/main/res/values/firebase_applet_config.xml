@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-kitcheno-a4c30b30-1511-4980-87a9-61c1c1620323</string>
+    <string name="recaptcha_site_key" translatable="false">6LejbEAuAAAAAG7Iwf5jH3x3g1F0aNNyzIWIykIO</string>
+</resources>

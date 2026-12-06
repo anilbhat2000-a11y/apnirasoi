@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "UserAccountProfile": {
+      "title": "UserAccountProfile",
+      "description": "Authenticated user role profile and partner settlement payout details for RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID." },
+        "email": { "type": "string", "description": "Authenticated email address." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "role": { "type": "string", "enum": ["CUSTOMER", "CHEF_KDS", "DELIVERY", "ADMIN"] },
+        "partnerVerified": { "type": "boolean", "description": "True once verified by Admin." },
+        "bankAccountMask": { "type": "string", "description": "Masked bank account number for payouts (e.g. XXXX4821)." },
+        "ifscCode": { "type": "string", "description": "Bank IFSC code." },
+        "upiId": { "type": "string", "description": "Partner UPI ID for settlements." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "partnerVerified", "createdAt", "updatedAt"]
+    },
+    "KitchenPartner": {
+      "title": "KitchenPartner",
+      "description": "Shared Pune marketplace kitchen partner or flagship cloud kitchen.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string" },
+        "chefName": { "type": "string" },
+        "cuisine": { "type": "string" },
+        "story": { "type": "string" },
+        "firstParty": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "fssaiLicense": { "type": "string" },
+        "hygieneScore": { "type": "integer" },
+        "commissionPercent": { "type": "number" },
+        "prepTimeMinutes": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "onlineOpen": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "autoAcceptEnabled": { "type": "boolean" },
+        "autoDispatchEnabled": { "type": "boolean" },
+        "gstNumber": { "type": "string" },
+        "organisationName": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "address": { "type": "string" },
+        "sponsoredBidCents": { "type": "integer", "description": "Daily sponsored search placement bid in paise." },
+        "sponsoredActive": { "type": "boolean", "description": "Whether sponsored search placement boost is active." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "chefName", "cuisine", "story", "firstParty",
+        "verificationStatus", "fssaiLicense", "hygieneScore", "commissionPercent",
+        "prepTimeMinutes", "rating", "onlineOpen", "featured",
+        "autoAcceptEnabled", "autoDispatchEnabled", "createdAt", "updatedAt"
+      ]
+    },
+    "DailyMenuItem": {
+      "title": "DailyMenuItem",
+      "description": "Shared marketplace dish published by a verified kitchen partner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kitchenId": { "type": "string" },
+        "kitchenName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "dietaryTag": { "type": "string", "enum": ["PURE_VEG", "NON_VEG", "VEGAN", "JAIN", "GLUTEN_FREE", "LOW_OIL", "DIABETIC_FRIENDLY"] },
+        "spiceLevel": { "type": "string", "enum": ["MILD", "MEDIUM", "SPICY", "EXTRA_HOT"] },
+        "mealSlot": { "type": "string", "enum": ["ALL_DAY", "BREAKFAST", "LUNCH", "SNACKS", "DINNER"] },
+        "portionSize": { "type": "string" },
+        "allergens": { "type": "string" },
+        "priceCents": { "type": "integer" },
+        "discountPercent": { "type": "integer" },
+        "inStock": { "type": "boolean" },
+        "todaysSpecial": { "type": "boolean" },
+        "stockQty": { "type": "integer" },
+        "parLevel": { "type": "integer" },
+        "photoData": { "type": "string" },
+        "photoPreset": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "kitchenId", "kitchenName", "name", "description", "category",
+        "dietaryTag", "spiceLevel", "mealSlot", "portionSize", "allergens",
+        "priceCents", "discountPercent", "inStock", "todaysSpecial",
+        "stockQty", "parLevel", "createdAt", "updatedAt"
+      ]
+    },
+    "KitchenOrder": {
+      "title": "KitchenOrder",
+      "description": "Shared multi-user marketplace order visible to Customer, fulfilling Kitchen Partner, Rider, and Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Customer Firebase Auth UID." },
+        "partnerUserId": { "type": "string", "description": "Kitchen owner Firebase Auth UID." },
+        "riderUserId": { "type": "string", "description": "Assigned rider Firebase Auth UID." },
+        "orderNumber": { "type": "string" },
+        "kitchenId": { "type": "string" },
+        "kitchenName": { "type": "string" },
+        "channel": { "type": "string", "enum": ["DIRECT_APP", "UBER_EATS", "DOORDASH", "GRUBHUB"] },
+        "customerName": { "type": "string" },
+        "deliveryAddress": { "type": "string" },
+        "pincode": { "type": "string" },
+        "station": { "type": "string", "enum": ["GRILL", "WOK", "FRY", "COLD", "EXPO"] },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] },
+        "priority": { "type": "string", "enum": ["STANDARD", "RUSH"] },
+        "deliverySlot": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "CARD", "WALLET", "COD"] },
+        "promoCode": { "type": "string" },
+        "discountCents": { "type": "integer" },
+        "subtotalCents": { "type": "integer" },
+        "totalCents": { "type": "integer" },
+        "commissionCents": { "type": "integer" },
+        "riderPayoutCents": { "type": "integer" },
+        "itemsSummary": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "cookingInstructions": { "type": "string" },
+        "targetPrepMinutes": { "type": "integer" },
+        "actualPrepMinutes": { "type": "integer" },
+        "riderName": { "type": "string" },
+        "riderDistanceKm": { "type": "number" },
+        "deliveryOtp": { "type": "string" },
+        "foodRating": { "type": "integer" },
+        "riderRating": { "type": "integer" },
+        "reviewNote": { "type": "string" },
+        "disputeFlagged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "orderNumber", "kitchenId", "kitchenName", "channel",
+        "customerName", "deliveryAddress", "station", "status", "priority",
+        "deliverySlot", "paymentMethod", "promoCode", "discountCents",
+        "subtotalCents", "totalCents", "commissionCents", "riderPayoutCents",
+        "itemsSummary", "itemCount", "cookingInstructions", "targetPrepMinutes",
+        "actualPrepMinutes", "riderName", "riderDistanceKm", "deliveryOtp",
+        "foodRating", "riderRating", "reviewNote", "disputeFlagged",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "KitchenReview": {
+      "title": "KitchenReview",
+      "description": "Shared marketplace customer review and star rating for a specific kitchen partner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kitchenId": { "type": "string" },
+        "kitchenName": { "type": "string" },
+        "reviewerName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "tasteRating": { "type": "integer" },
+        "hygieneRating": { "type": "integer" },
+        "packagingRating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "highlightTags": { "type": "string" },
+        "dishOrdered": { "type": "string" },
+        "verifiedOrder": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "kitchenId", "kitchenName", "reviewerName", "rating",
+        "tasteRating", "hygieneRating", "packagingRating", "comment",
+        "highlightTags", "dishOrdered", "verifiedOrder", "createdAt", "updatedAt"
+      ]
+    },
+    "PayoutSettlement": {
+      "title": "PayoutSettlement",
+      "description": "Weekly partner payout settlement ledger with GST on platform fees, TDS u/s 194-O, and bank UTR status.",
+      "type": "object",
+      "properties": {
+        "partnerUserId": { "type": "string" },
+        "kitchenId": { "type": "string" },
+        "kitchenName": { "type": "string" },
+        "organisationName": { "type": "string" },
+        "gstNumber": { "type": "string" },
+        "weekLabel": { "type": "string" },
+        "periodStartMillis": { "type": "integer" },
+        "periodEndMillis": { "type": "integer" },
+        "orderCount": { "type": "integer" },
+        "grossSalesCents": { "type": "integer" },
+        "platformFeeCents": { "type": "integer" },
+        "gstOnFeeCents": { "type": "integer" },
+        "tdsCents": { "type": "integer" },
+        "netPayoutCents": { "type": "integer" },
+        "payoutStatus": { "type": "string", "enum": ["PENDING_REVIEW", "PROCESSING", "SETTLED"] },
+        "utrNumber": { "type": "string" },
+        "bankAccountMask": { "type": "string" },
+        "ifscCode": { "type": "string" },
+        "upiId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "partnerUserId", "kitchenId", "kitchenName", "weekLabel",
+        "periodStartMillis", "periodEndMillis", "orderCount", "grossSalesCents",
+        "platformFeeCents", "gstOnFeeCents", "tdsCents", "netPayoutCents",
+        "payoutStatus", "utrNumber", "invoiceNumber", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Kitchen owner private ingredient & packaging inventory SKU.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sku": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["PROTEIN", "PRODUCE", "DRY_GOODS", "SAUCES", "PACKAGING"] },
+        "unit": { "type": "string" },
+        "quantity": { "type": "number" },
+        "parLevel": { "type": "number" },
+        "reorderThreshold": { "type": "number" },
+        "unitCostCents": { "type": "integer" },
+        "supplierName": { "type": "string" },
+        "linkedDishNames": { "type": "string" },
+        "alertsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "sku", "name", "category", "unit", "quantity",
+        "parLevel", "reorderThreshold", "unitCostCents", "supplierName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Shared platform promotional coupon managed by Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "discountPercent": { "type": "integer" },
+        "minOrderCents": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "usageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "code", "title", "discountPercent", "minOrderCents", "active", "usageCount", "createdAt", "updatedAt"]
+    },
+    "CustomerDeliveryAddress": {
+      "title": "CustomerDeliveryAddress",
+      "description": "Private saved delivery address with landmark and 6-digit Pune PIN code.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "labelType": { "type": "string", "enum": ["HOME", "WORK", "FAMILY", "OTHER"] },
+        "customLabel": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "houseFlatFloor": { "type": "string" },
+        "streetArea": { "type": "string" },
+        "landmark": { "type": "string" },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "pincode": { "type": "string" },
+        "deliveryInstructions": { "type": "string" },
+        "defaultSelected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "labelType", "customLabel", "recipientName", "contactPhone",
+        "houseFlatFloor", "streetArea", "landmark", "city", "state",
+        "pincode", "deliveryInstructions", "defaultSelected", "createdAt", "updatedAt"
+      ]
+    },
+    "DiningReservation": {
+      "title": "DiningReservation",
+      "description": "Chef's Table / Home Dining reservation persisted in shared marketplace_reservations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "partnerUserId": { "type": "string" },
+        "kitchenId": { "type": "string" },
+        "kitchenName": { "type": "string" },
+        "guestName": { "type": "string" },
+        "guestCount": { "type": "integer" },
+        "reservationDate": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "specialRequest": { "type": "string" },
+        "status": { "type": "string", "enum": ["REQUESTED", "CONFIRMED", "SEATED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "partnerUserId", "kitchenId", "kitchenName", "guestName",
+        "guestCount", "reservationDate", "timeSlot", "specialRequest",
+        "status", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccountProfile" },
+      "description": "Per-user RBAC role profile and partner payout bank/UPI metadata."
+    },
+    "/marketplace_kitchens/{kitchenId}": {
+      "schema": { "$ref": "#/entities/KitchenPartner" },
+      "description": "Shared Pune marketplace cloud kitchens visible to all authenticated customers once APPROVED."
+    },
+    "/marketplace_menu_items/{menuItemId}": {
+      "schema": { "$ref": "#/entities/DailyMenuItem" },
+      "description": "Shared daily dish catalog published by verified kitchen partners."
+    },
+    "/marketplace_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/KitchenReview" },
+      "description": "Shared customer reviews and ratings for kitchen partners across all Pune diners."
+    },
+    "/marketplace_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/KitchenOrder" },
+      "description": "Shared real-time orders scoped to customer, fulfilling kitchen partner, delivery riders, and admin."
+    },
+    "/marketplace_promos/{promoId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Shared platform promo codes managed by Admin."
+    },
+    "/payout_settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/PayoutSettlement" },
+      "description": "Weekly partner payout settlement records and GST statement metadata."
+    },
+    "/marketplace_reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/DiningReservation" },
+      "description": "Shared Chef's Table / Home Dining table reservations scoped to customer, kitchen partner, and admin."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Private kitchen ingredient and packaging inventory SKUs."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/CustomerDeliveryAddress" },
+      "description": "Private customer delivery addresses."
+    }
+  }
+}
