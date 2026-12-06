@@ -16,9 +16,10 @@ android {
     applicationId = "com.aistudio.kitchenos.k7m4px"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "4.0"
+    versionCode = 5
+    versionName = "5.0"
 
+    manifestPlaceholders["MAPS_API_KEY"] = "MAPS_API_KEY_DEFAULT_VALUE"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

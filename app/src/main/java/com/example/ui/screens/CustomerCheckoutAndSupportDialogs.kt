@@ -904,7 +904,7 @@ fun TransparentCheckoutDialog(
                             ) {
                                 Icon(Icons.Filled.Security, contentDescription = null, tint = ChiliCrimson, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = "First-order welcome promo already claimed on this device (${deviceTrust?.deviceLabel}). Multiple-account promo claims are restricted.",
+                                    text = "First-order welcome promo already claimed on this device (${deviceTrust.deviceLabel}). Multiple-account promo claims are restricted.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ChiliCrimson
                                 )

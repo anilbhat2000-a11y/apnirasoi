@@ -70,6 +70,7 @@ import com.example.data.AddressLabelType
 import com.example.data.DeviceFingerprintRecord
 import com.example.data.PuneServiceability
 import com.example.data.UserAccountProfile
+import com.example.maps.OrderGeoTracker
 import com.example.ui.theme.BrassAmber
 import com.example.ui.theme.ChiliCrimson
 import com.example.ui.theme.CobaltDispatch
@@ -287,29 +288,81 @@ fun GpsReverseGeocodePinCard(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            ) {
-                GoogleMap(
-                    modifier = Modifier.fillMaxSize(),
-                    cameraPositionState = cameraPositionState,
-                    uiSettings = MapUiSettings(
-                        zoomControlsEnabled = true,
-                        compassEnabled = false,
-                        myLocationButtonEnabled = false
-                    ),
-                    onMapClick = { tapped ->
-                        resolvePin(tapped, "Map Pin Updated")
-                    }
+            val isMapsKeyConfigured = remember { OrderGeoTracker.isGoogleMapsSdkKeyConfigured() }
+            if (isMapsKeyConfigured) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 ) {
-                    Marker(
-                        state = markerState,
-                        title = "Delivery Pin",
-                        snippet = "${String.format(Locale.US, "%.4f", pinnedLatLng.latitude)}, ${String.format(Locale.US, "%.4f", pinnedLatLng.longitude)}"
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState,
+                        uiSettings = MapUiSettings(
+                            zoomControlsEnabled = true,
+                            compassEnabled = false,
+                            myLocationButtonEnabled = false
+                        ),
+                        onMapClick = { tapped ->
+                            resolvePin(tapped, "Map Pin Updated")
+                        }
+                    ) {
+                        Marker(
+                            state = markerState,
+                            title = "Delivery Pin",
+                            snippet = "${String.format(Locale.US, "%.4f", pinnedLatLng.latitude)}, ${String.format(Locale.US, "%.4f", pinnedLatLng.longitude)}"
+                        )
+                    }
+                }
+            } else {
+                val quickZones = remember {
+                    listOf(
+                        "Baner" to LatLng(18.5590, 73.7868),
+                        "Kothrud" to LatLng(18.5074, 73.8077),
+                        "Koregaon Park" to LatLng(18.5362, 73.8940),
+                        "Wakad" to LatLng(18.5987, 73.7688),
+                        "Viman Nagar" to LatLng(18.5679, 73.9143)
                     )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, CobaltDispatch.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                tint = CobaltDispatch,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Pinned: ${String.format(Locale.US, "%.4f", pinnedLatLng.latitude)}, ${String.format(Locale.US, "%.4f", pinnedLatLng.longitude)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = MonoFontFamily,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(quickZones) { (zoneName, coords) ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(pinnedLatLng.latitude - coords.latitude) < 0.005 &&
+                                        kotlin.math.abs(pinnedLatLng.longitude - coords.longitude) < 0.005,
+                                    onClick = { resolvePin(coords, "Pinned $zoneName") },
+                                    label = { Text(zoneName, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
